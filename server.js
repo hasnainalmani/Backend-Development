@@ -4,24 +4,53 @@ const app = express();
 
 app.use(express.json());
 
+app.use((req, res, next) => {
+    console.log(`Request Method: ${req.method}`)
+    console.log(`Request URL: ${req.url}`)
+    next()
+})
+
+const validateUser = (req, res, next) => {
+    const { id, name, age } = req.body || {};
+    if (!id || !name || age == null) {
+        return res.status(400).json({
+            message: 'Please provide all required fields'
+        })
+    }
+    next()
+}
+
 let users = []
-app.post('/users', (req, res) => {
+app.post('/users', validateUser, (req, res) => {
     const user = req.body;
-    users.push(user);
-    res.status(201).json({
-        message: 'User Created Successfully',
-        user
-    });
+    const existID = users.some(u => u.id === user.id)
+    if (existID) {
+        res.status(409).json({
+            message: 'Please use a unique ID'
+        })
+    } else {
+        users.push(user);
+        res.status(201).json({
+            message: 'User Created Successfully',
+            user
+        })
+    }
 });
 
 app.get('/users', (req, res) => {
-    res.status(200).json({
-        message: 'User fetched',
-        users
-    });
+    if (users.length === 0) {
+        res.status(404).json({
+            message: 'No User Exists'
+        })
+    } else {
+        res.status(200).json({
+            message: 'User fetched',
+            users
+        })
+    }
 });
 
-app.get('/users/:id', (req, res) => {
+app.get('/users/:id', (req, res, next) => {
     const id = req.params.id;
     const user = users.find(user => user.id === Number(id));
     if (user) {
@@ -36,16 +65,21 @@ app.get('/users/:id', (req, res) => {
     };
 });
 
-app.put('/users/:id', (req, res) => {
+app.put('/users/:id', validateUser, (req, res) => {
     const id = req.params.id;
     const updatedUser = req.body;
     const index = users.findIndex(user => user.id === Number(id));
-    if(index === -1){
+    const existID = users.some(u => u.id === updatedUser.id && u.id !== Number(id))
+    if (index === -1) {
         res.status(404).json({
             message: 'User Not Found'
         })
-    } else{
-        users[index] = updatedUser;
+    } else if (existID) {
+        res.status(409).json({
+            message: 'Please use a unique ID'
+        })
+    } else if (!existID) {
+        users[index] = updatedUser
         res.status(200).json({
             message: 'User Updated Successfully',
             user: users[index]
@@ -56,11 +90,11 @@ app.put('/users/:id', (req, res) => {
 app.delete('/users/:id', (req, res) => {
     const id = req.params.id;
     const index = users.findIndex(user => user.id === Number(id));
-    if (index === -1){
+    if (index === -1) {
         res.status(404).json({
             message: 'User Not Found'
         })
-    } else{
+    } else {
         const deleteUser = users.splice(index, 1)
         res.status(200).json({
             message: 'User Deleted Successfully',
@@ -68,6 +102,27 @@ app.delete('/users/:id', (req, res) => {
         })
     }
 });
+
+app.get('/test-error', (req, res, next) => {
+    if (user) {
+        res.status(200).json({
+            message: 'User fetched successfully',
+            user
+        })
+    } else {
+        const error = new Error('User Not Found')
+        error.statusCode = 404;
+        return next(error)
+    }
+})
+
+app.use((err, req, res, next) => {
+    const statusCode = err.statusCode || 500;
+    console.log(err.message)
+    res.status(statusCode).json({
+        message: err.message
+    })
+})
 
 const PORT = process.env.PORT || 3000
 app.listen(PORT, () => {
